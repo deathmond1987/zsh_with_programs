@@ -2,25 +2,63 @@ name: test script install
 
 on:
   push:
-    branches: [ "main" ]
+    branches: ["main"]
   pull_request:
-    branches: [ "main" ]
+    branches: ["main"]
   schedule:
     - cron: "0 14 * * *"
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
-
   fedora-test:
-
     runs-on: ubuntu-latest
-
     steps:
-    - uses: actions/checkout@v4           
-    - name: test zsh autoinstall in fedora
-      run: docker build . --file Dockerfile.fedora.zsh-test
+      - uses: actions/checkout@v4
+      - name: test zsh autoinstall in fedora
+        run: |
+          set -eu
+          if ! command -v docker > /dev/null 2>&1; then
+            apt-get update -qq
+            apt-get install -y -qq --no-install-recommends ca-certificates curl gnupg iproute2
+            install -m 0755 -d /etc/apt/keyrings
+            curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
+            echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc]" \
+              "https://download.docker.com/linux/debian bookworm stable" > /etc/apt/sources.list.d/docker.list
+            apt-get update -qq
+            apt-get install -y -qq --no-install-recommends docker-ce-cli
+          fi
+          if ! docker info > /dev/null 2>&1; then
+            gw="$(ip route show default | awk '{print $3; exit}')"
+            [ -n "$gw" ] || { echo "no default gateway detected"; exit 1; }
+            export DOCKER_HOST="tcp://${gw}:2375"
+          fi
+          docker info > /dev/null || { echo "cannot reach docker daemon at ${DOCKER_HOST:-default socket}"; exit 1; }
+          docker build . --file Dockerfile.fedora.zsh-test
+
   arch-test:
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
-    - name: test zsh autoinstall in arch
-      run : docker build . --file Dockerfile.arch.zsh-test 
+      - uses: actions/checkout@v4
+      - name: test zsh autoinstall in arch
+        run: |
+          set -eu
+          if ! command -v docker > /dev/null 2>&1; then
+            apt-get update -qq
+            apt-get install -y -qq --no-install-recommends ca-certificates curl gnupg iproute2
+            install -m 0755 -d /etc/apt/keyrings
+            curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
+            echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc]" \
+              "https://download.docker.com/linux/debian bookworm stable" > /etc/apt/sources.list.d/docker.list
+            apt-get update -qq
+            apt-get install -y -qq --no-install-recommends docker-ce-cli
+          fi
+          if ! docker info > /dev/null 2>&1; then
+            gw="$(ip route show default | awk '{print $3; exit}')"
+            [ -n "$gw" ] || { echo "no default gateway detected"; exit 1; }
+            export DOCKER_HOST="tcp://${gw}:2375"
+          fi
+          docker info > /dev/null || { echo "cannot reach docker daemon at ${DOCKER_HOST:-default socket}"; exit 1; }
+          docker build . --file Dockerfile.arch.zsh-test
